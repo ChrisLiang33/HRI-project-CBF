@@ -1,0 +1,105 @@
+% ---------------------------------------------------------------------------
+% Methodology section (draft). Drops into the paper template as-is.
+%
+% Needs in the preamble (in addition to the template's packages):
+%   \usepackage{amsmath}
+%   \usepackage{algorithm}
+%   \usepackage{algpseudocode}
+%   \newcommand{\todo}[1]{{\textcolor[rgb]{0.75,0.0,0.0}{[TODO: \textit{#1}]}}}
+%
+% Everything in \todo{...} is something I could not take from the code or from
+% your notes (study design, hypotheses, measured specs). Delete each one as you fill it.
+% ---------------------------------------------------------------------------
+
+\section{Methodology}
+\label{sec:methodology}
+
+We built a system that overlays a randomly generated maze on live video of a Sphero BOLT. The video came from the head camera of a Reachy Mini robot, and the maze was scaled to the size of the Sphero. In a within-participants study, participants guided the Sphero out of the maze with a game controller while the system interrupted them with one of four signals (haptic, audio, antenna movement, or none) when it predicted that a command would send the Sphero into a wall. We hypothesized that (H1) participants would hit fewer walls with the haptic and audio signals than with the antenna movement, because the antennas competed with the video for visual attention, and (H2) that participants would prefer the haptic signal, which came through the controller they were already holding, over the audio and antenna signals.
+
+\subsection{Hardware and Software Design}
+\label{sec:hardware}
+
+\textbf{Robot.} We used a Reachy Mini Lite (Pollen Robotics), a small desktop non-humanoid robot connected to the host computer over USB. The robot has a head mounted on a six-degree-of-freedom platform, a rotating body base, and two antennas. Its head carries a forward-facing camera, which served as the only vision sensor in our system. The robot stands about 28\,cm tall (23\,cm in its sleep position) and 16\,cm wide, and its wide-angle camera provided $1920 \times 1080$ frames. The robot's head was pitched down by an angle $\phi$ and shifted 3\,mm back along its forward axis, so that the camera viewed the full maze area without the head pressing against the robot's front section. The camera was at a height $h$ above the floor and a distance $D$ from the Sphero along the line of sight. These setup parameters do not enter the maze generation, because the maze is scaled to the Sphero's diameter in the image (Section~\ref{sec:maze}); they only describe the images in Figures~\ref{fig:setup} and~\ref{fig:screenshot}, where $\phi = 26^\circ$, $h \approx 61$\,cm, and $D \approx 122$\,cm.
+
+\textbf{Sphero.} The maze was navigated by a Sphero BOLT, a 73\,mm spherical robot that is driven by internal motors and controlled over Bluetooth Low Energy. The BOLT accepts a heading (0--359$^\circ$), a speed (0--255), and a duration; heading 0$^\circ$ is the direction the robot faced when it connected, and heading is measured clockwise from there.
+
+\textbf{Software.} The system ran on a MacBook Pro (Apple M1 Pro, macOS 26.2) using Python 3.14.10. The experimenter first started the Reachy Mini daemon, a background process that connects to the robot over USB and provides head control and the camera stream; the maze program connected to it through the Reachy Mini SDK (v1.12.0). The Sphero was controlled over Bluetooth Low Energy with the \texttt{spherov2} library (v0.12.1), and OpenCV was used for image processing. Setup instructions are in the repository README.
+
+\begin{figure}[t]
+\begin{center}
+\begin{minipage}[t]{0.47\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/setup_view_from_reachy.jpg}\\
+(a)
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/setup_view_from_sphero.jpg}\\
+(b)
+\end{minipage}
+\caption{The experimental setup, photographed over carpet. (a) The Reachy Mini on its table, seen from above and behind, with the Sphero BOLT on the floor in front of it. (b) The same setup seen from the Sphero's position, looking back at the Reachy Mini. In this setup, $h \approx 61$\,cm and $D \approx 122$\,cm.}
+\label{fig:setup}
+\end{center}
+\end{figure}
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=0.9\linewidth]{figures/maze_overlay.jpg}
+\caption{The augmented view shown to participants: the camera image from the Reachy Mini with the maze overlaid in green, and the Sphero BOLT visible on the floor near the center of the frame. The screenshot was taken over carpet, with $\phi = 26^\circ$ and $h \approx 61$\,cm.}
+\label{fig:screenshot}
+\end{center}
+\end{figure}
+
+\subsection{Maze Generation and Scaling}
+\label{sec:maze}
+
+The system generated a random perfect maze (exactly one path between any two cells) with a standard maze generation algorithm. The grid had odd dimensions so that the Sphero started in the center cell, and two exits were opened on different sides of the outer wall, at the cells farthest from the start by path distance.
+
+The maze was scaled to the Sphero so that the width of each lane was a fixed multiple of its size. Before each trial, the experimenter clicked the center of the Sphero and then a point on its edge in the video window, which gave the Sphero's diameter in pixels,
+\begin{equation}
+d = 2\,\lVert \mathbf{p}_e - \mathbf{p}_c \rVert_2 ,
+\end{equation}
+where $\mathbf{p}_c$ and $\mathbf{p}_e$ are the clicked points. Each maze cell was $k$ Sphero diameters wide, so the cell width in pixels was $s = \operatorname{round}(k\,d)$, with $k = 2.5$ for all trials. The maze was drawn over the camera image, centered on the Sphero, and fixed in image coordinates, so it did not move when the head pitch changed (Figure~\ref{fig:screenshot}). Because the scale comes only from the Sphero's apparent diameter $d$, the same procedure applies at any camera height, distance, and pitch in which the Sphero is visible. Because the scale was set at the Sphero's position, it was approximate elsewhere in the image, where camera pitch changes the apparent size.
+
+\subsection{Sphero Control}
+\label{sec:control}
+
+The BOLT connected over Bluetooth Low Energy and was driven with heading, speed, and duration commands. In preliminary testing, the BOLT did not roll on carpet, so all trials used a bare floor.
+
+\textbf{Speed calibration and wall-hit prediction.} To infer when a command would send the Sphero into a wall, we calibrated how the commanded speed related to the Sphero's speed in the video. Before each trial, the experimenter commanded the Sphero to roll in one direction at several speeds $v$ for a fixed duration $\tau$ and clicked its start and end positions $\mathbf{p}_0$ and $\mathbf{p}_1$ in the image. Dividing the displacement by the Sphero's diameter gave the travel distance $\ell = \lVert \mathbf{p}_1 - \mathbf{p}_0 \rVert / d$ in Sphero diameters, the same unit as the maze cells, and a function $\hat{\ell} = f(v, \tau)$ was fit to these measurements. The direction of the displacement linked headings to the camera axes. During a trial, the Reachy Mini took the Sphero's current position $\mathbf{p}_0$ from the video and, for each command, predicted where the Sphero would stop,
+\begin{equation}
+\hat{\mathbf{p}} = \mathbf{p}_0 + d\, f(v, \tau)\, \mathbf{u}(\theta),
+\end{equation}
+where $\mathbf{u}(\theta)$ is the unit vector in the image for heading $\theta$. If the segment from $\mathbf{p}_0$ to $\hat{\mathbf{p}}$ crossed a maze wall, the system predicted a collision and interrupted the participant with a signal; the command was still sent to the Sphero unchanged. The study compared four forms of this interruption: haptic (a vibration through the game controller), audio (a sound), visual (a movement of the Reachy Mini's antennas; Section~\ref{sec:reachy}), and baseline (no signal).
+
+\subsection{Reachy Mini Behavior}
+\label{sec:reachy}
+
+Besides providing the camera view, the Reachy Mini delivered the visual form of the interruption by moving its antennas when the system predicted a wall hit. Its head was never moved during a trial, because the maze was fixed in image coordinates. The antenna gesture was a smooth swing at 1\,Hz with an amplitude of $\pm 20^\circ$, chosen so that it did not move the camera view. In preliminary testing on carpet, with the Sphero held still and ten trials per gesture, we tracked the Sphero's position in the image before, during, and after the gesture. Gestures at 1\,Hz and slower shifted it by at most 1\,px (after the gesture only, for the slower ones), whereas a faster, larger gesture (2\,Hz, $\pm 35^\circ$) shifted it by up to about 4\,px during the gesture and left a shift of up to about 3\,px in some trials, which would misalign the overlay.
+
+\subsection{Experimental Design}
+\label{sec:study}
+
+We conducted a human-subjects study examining which form of interruption participants preferred, and how each form affected their navigation, when the Reachy Mini predicted that a command would send the Sphero into a wall (Section~\ref{sec:control}). The study used a within-participants design with one independent variable, \textit{interruption type}, with four levels: haptic, audio, visual (antennas), and baseline (no signal). All participants used the same game controller. The prediction of a wall hit was the same in every condition and the participant's command was always sent to the Sphero unchanged, so the conditions differed only in the signal, and participants still had to find their own way through the maze.
+
+\paragraph{Apparatus and space setup.}
+Participants sat at a table with a laptop and a game controller and navigated by watching the video with the maze on the laptop screen, since the maze existed only in the video. The Reachy Mini was positioned so that its antennas were visible while participants watched the screen.
+
+\paragraph{Mazes.}
+Four randomly generated mazes (fixed seeds) were used, one per trial, so that participants never repeated a maze. All four mazes had the same dimensions, the Sphero starting in the center cell, and two exits. The order of the mazes was randomized for each participant, independently of the condition order, so that no maze was tied to a position in the session or to a condition. Condition order varied across participants according to the counterbalanced order described below.
+
+\paragraph{Assignment and counterbalancing.}
+The order of the four conditions was counterbalanced across participants, so that each condition appeared equally often in each position and no condition consistently followed another.
+
+\paragraph{Procedure.}
+Participants gave informed consent and completed a pre-study questionnaire on prior experience with game controllers and robots. The experimenter explained the task: guide the Sphero out of the maze through either exit as quickly as possible using the game controller. Participants were told that the green lines were walls that could not be crossed, and that each crossing counted as a bump, but not which interruption they would receive in each trial. Before each trial, the experimenter placed the Sphero at the start and calibrated the system (Section~\ref{sec:control}), so participants only saw the finished maze. Each of the four trials lasted at most 60 seconds, ending early if the Sphero reached an exit. After each trial, participants rated how useful and how disruptive the interruption was and took a short break. After all four trials, they ranked the four forms of interruption by preference and completed a post-study survey on their confidence in controlling the robot and their overall experience.
+
+\subsection{Measures}
+\label{sec:measures}
+
+For each trial we recorded the number of wall bumps (the Sphero crossing a wall, detected when its tracked outline overlapped a drawn wall and counted once per contact); whether the Sphero reached an exit within the 60-second limit and the time taken; for trials without an exit, progress toward an exit (the reduction in maze path distance to the nearer exit); and, for each predicted wall hit, whether the participant heeded the signal (changed direction or shortened the move) or hit the wall anyway. To find hot spots, we counted bumps per maze cell across participants, normalized by how often the Sphero passed through the cell; because all participants used the same four mazes, these counts could be compared across participants and conditions. Subjective measures were the per-trial ratings of how useful and how disruptive the interruption was, the final preference ranking, and the post-study survey. Trial position (1st through 4th) was recorded to examine practice effects.
+
+\subsection{Participants}
+\label{sec:participants}
+
+We recruited 20--30 participants with varying levels of prior experience with robots, as reported in the pre-study questionnaire. Each participant experienced all four conditions.
