@@ -1,0 +1,63 @@
+"""The Sphero BOLT: connect (with retries), read the battery, set the LED, roll."""
+import time
+
+from spherov2 import scanner
+from spherov2.commands.power import Power
+from spherov2.sphero_edu import SpheroEduAPI
+
+
+class SpheroBolt:
+    TOY_NAME = "SB-C4A8"
+    CONNECT_ATTEMPTS = 4
+
+    def __init__(self, toy_name=None, attempts=None):
+        self.toy_name = toy_name or self.TOY_NAME
+        self.attempts = attempts or self.CONNECT_ATTEMPTS
+        self._droid = None
+
+    def __enter__(self):
+        return self.connect()
+
+    def __exit__(self, *exc):
+        self.disconnect()
+
+    def connect(self):
+        """Scan + connect, retrying on flaky BLE service discovery
+        (e.g. BleakCharacteristicNotFoundError right after connecting)."""
+        for attempt in range(1, self.attempts + 1):
+            toy = scanner.find_toy(toy_name=self.toy_name)
+            print(f"attempt {attempt}/{self.attempts}: found {toy}")
+            api = SpheroEduAPI(toy)
+            try:
+                self._droid = api.__enter__()
+                return self
+            except Exception as e:
+                print("  connect failed:", repr(e))
+                try:
+                    toy.__exit__(None, None, None)   # drop the half-open connection
+                except Exception:
+                    pass
+                time.sleep(3)
+        raise SystemExit("Could not connect. Put the sphero on its charger to reset it, "
+                         "toggle Mac Bluetooth off/on, wake the sphero, and try again.")
+
+    def disconnect(self):
+        if self._droid is not None:
+            self._droid.__exit__(None, None, None)
+            self._droid = None
+
+    def report_battery(self):
+        toy = self._droid._SpheroEduAPI__toy              # the underlying toy, for the battery query
+        try:
+            print("battery:", Power.get_battery_percentage(toy), "%",
+                  "| voltage:", Power.get_battery_voltage(toy), "V",
+                  "| state:", Power.get_battery_state(toy).name,
+                  "| voltage state:", Power.get_battery_voltage_state(toy).name)
+        except Exception as e:
+            print("couldn't read battery:", repr(e))
+
+    def set_led(self, color):
+        self._droid.set_main_led(color)
+
+    def roll(self, heading, speed, duration):
+        self._droid.roll(heading, speed, duration)
