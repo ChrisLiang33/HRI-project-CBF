@@ -115,8 +115,11 @@ class MarkerAnchor:
 class MazeARApp:
     WINDOW = "Reachy Maze AR"
 
-    def __init__(self, robot, config=None):
-        self.robot = robot
+    def __init__(self, camera, head=None, config=None):
+        """camera: anything with get_frame(). head: optional, with set_pitch(duration), tilt(direction)
+        and .pitch (the Reachy); without one (a phone) the camera has to be positioned by hand."""
+        self.camera = camera
+        self.head = head
         self.cfg = config or MazeARConfig()
         self.blender = OverlayBlender(self.cfg.alpha)
         self.anchor = (MarkerAnchor(self.cfg.cols, self.cfg.rows, self.cfg.cell, self.blender)
@@ -203,9 +206,11 @@ class MazeARApp:
             self.cell_in_spheros = float(np.clip(
                 self.cell_in_spheros + (0.25 if key == ord("=") else -0.25), 1.5, 4.0))
             self.build_floor_maze(raw.shape)
-        if key in (ord("w"), ord("s")):                 # w = tilt up, s = tilt down
-            self.robot.tilt(1 if key == ord("s") else -1)
-            print(f"pitch = {self.robot.pitch}")
+        if key in (ord("w"), ord("s")) and self.head is None:
+            print("no head to tilt with this camera: move the camera, then press c to recalibrate")
+        elif key in (ord("w"), ord("s")):               # w = tilt up, s = tilt down
+            self.head.tilt(1 if key == ord("s") else -1)
+            print(f"pitch = {self.head.pitch}")
             if not anchor and self.floor is not None:   # the floor moved in the image: old calibration is wrong
                 self.reset_floor()
                 print("head moved: click the floor rectangle again")
@@ -242,12 +247,13 @@ class MazeARApp:
 
     # ---------- main loop ----------
     def run(self):
-        self.robot.set_pitch(duration=1.5)
+        if self.head is not None:
+            self.head.set_pitch(duration=1.5)
         cv2.namedWindow(self.WINDOW)
         cv2.setMouseCallback(self.WINDOW, self._on_mouse)
         try:
             while True:
-                frame = self.robot.get_frame()
+                frame = self.camera.get_frame()
                 if frame is None:
                     time.sleep(0.01)
                     continue

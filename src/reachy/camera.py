@@ -2,6 +2,7 @@
 
 Run this file directly for the plain camera viewer (press q to quit).
 """
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -30,6 +31,104 @@ class CameraExposure:
         if res.returncode != 0:
             print(f"[warn] couldn't set auto-exposure (exit {res.returncode}): "
                   f"{(res.stderr or res.stdout).strip()}")
+
+
+class WebcamSource:
+    """Any webcam OpenCV can read, by index.
+
+    An iPhone shows up as a webcam index through Continuity Camera (macOS 13+, iOS 16+, same
+    Apple ID). Needs no Reachy software.
+    """
+
+    def __init__(self, source=0):
+        self.source = source
+        self._cap = None
+
+    def __enter__(self):
+        self._cap = cv2.VideoCapture(self.source)
+        if not self._cap.isOpened():
+            self._cap.release()
+            raise SystemExit(f"Could not open camera {self.source!r}. Check the index "
+                             f"(try --list-cameras) and that Terminal has camera permission "
+                             f"(System Settings > Privacy & Security > Camera).")
+        return self
+
+    def __exit__(self, *exc):
+        self._cap.release()
+
+    def get_frame(self):
+        """Latest camera frame, or None if there isn't one."""
+        ok, frame = self._cap.read()
+        return frame if ok else None
+
+    @staticmethod
+    def list_indices(max_index=5):
+        """[(index, (width, height))] for each webcam index that opens."""
+        found = []
+        for i in range(max_index):
+            cap = cv2.VideoCapture(i)
+            if cap.isOpened():
+                found.append((i, (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                                  int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))))
+            cap.release()
+        return found
+
+
+class IPhoneCamera:
+    """Finds an iPhone plugged into this Mac with a USB cable, as a Continuity Camera webcam.
+
+    Like the Reachy, it only counts when it is physically connected: the phone must be listed as a
+    USB device AND as a camera. A phone that is only connected wirelessly is rejected. macOS only.
+    """
+
+    NAME_HINT = "iphone"
+
+    @staticmethod
+    def _profiler(data_type):
+        out = subprocess.run(["system_profiler", "-json", data_type],
+                             capture_output=True, text=True).stdout
+        try:
+            return json.loads(out).get(data_type, [])
+        except ValueError:
+            return []
+
+    @classmethod
+    def _names(cls, node):
+        """Every "_name" in a system_profiler tree (devices nest under "_items")."""
+        if isinstance(node, list):
+            return [n for child in node for n in cls._names(child)]
+        if not isinstance(node, dict):
+            return []
+        own = [node["_name"]] if "_name" in node else []
+        return own + cls._names(node.get("_items", []))
+
+    @classmethod
+    def usb_names(cls):
+        # newer macOS lists devices under SPUSBHostDataType, older under SPUSBDataType
+        return cls._names(cls._profiler("SPUSBDataType")) + cls._names(cls._profiler("SPUSBHostDataType"))
+
+    @classmethod
+    def camera_names(cls):
+        """Camera names in the order macOS lists them."""
+        return cls._names(cls._profiler("SPCameraDataType"))
+
+    @classmethod
+    def find(cls, usb_names=None, camera_names=None):
+        """(webcam index, camera name) of the cable-connected iPhone, or exit with what to fix.
+
+        The index is the iPhone's position in macOS's camera list, which is the order OpenCV
+        numbers webcams in. The caller prints it, so a wrong pick is visible."""
+        usb = cls.usb_names() if usb_names is None else usb_names
+        cams = cls.camera_names() if camera_names is None else camera_names
+        if not any(cls.NAME_HINT in n.lower() for n in usb):
+            raise SystemExit("No iPhone found on USB. Plug it into this Mac with the cable, unlock it, "
+                             "and tap Trust if it asks. (Wireless connections are not accepted.)")
+        for index, name in enumerate(cams):
+            if cls.NAME_HINT in name.lower():
+                return index, name
+        raise SystemExit("The iPhone is plugged in but is not showing up as a camera. Unlock it, make sure "
+                         "it is signed in to the same Apple ID as this Mac (iOS 16+, macOS 13+), keep the "
+                         "rear camera uncovered, and try again.")
 
 
 class FrameEnhancer:

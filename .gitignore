@@ -1,0 +1,19 @@
+# Only code is checked in: ignore everything, then allow directories and Python files
+*
+!*/
+!*.py
+!.gitignore
+!README.md
+!requirements.txt
+!requirements-reachy.txt
+!methodology.tex
+!figures/
+!figures/*.jpg
+
+# Local-only
+personal_submission/
+reachy-env/
+.venv/
+# third-party clone (jtfrey/uvc-util) and its built binary
+src/reachy/uvc-util/
+__pycache__/
