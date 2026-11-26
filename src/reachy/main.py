@@ -25,6 +25,21 @@ def parse_args():
     return args
 
 
+def build_camera(name):
+    """The Camera for --camera NAME: reachy, iphone, or a webcam index."""
+    match name:
+        case "reachy":
+            from robot import ReachyRobot       # only the Reachy needs the reachy-mini package
+            CameraExposure().enable()
+            return ReachyRobot(media_backend="default")
+        case "iphone":
+            camera = IPhoneCamera()
+            print(f"Using {camera.name} (camera index {camera.source})")
+            return camera
+        case _:
+            return WebcamSource(int(name))
+
+
 def main():
     args = parse_args()
     if args.list_cameras:
@@ -34,20 +49,8 @@ def main():
         if not cams:
             print("no cameras found (does Terminal have camera permission?)")
         return
-    config = MazeARConfig()
-    if args.camera == "reachy":
-        from robot import ReachyRobot           # only the Reachy needs the reachy-mini package
-        CameraExposure().enable()
-        with ReachyRobot(media_backend="default") as robot:
-            MazeARApp(robot, robot, config).run()
-    else:
-        if args.camera == "iphone":
-            source, name = IPhoneCamera.find()
-            print(f"Using {name} (camera index {source})")
-        else:
-            source = int(args.camera)
-        with WebcamSource(source) as camera:
-            MazeARApp(camera, None, config).run()
+    with build_camera(args.camera) as camera:
+        MazeARApp(camera, MazeARConfig()).run()
 
 
 if __name__ == "__main__":

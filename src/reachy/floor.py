@@ -1,6 +1,6 @@
 """Ground-plane geometry for drawing the maze in perspective on the floor.
 
-No robot or camera imports, so it can be tested on its own (see check_perspective.py).
+No robot or camera imports, so it can be tested on its own (see test.py).
 
 Ground coordinates are millimetres on the floor: x = left-to-right as the camera sees it,
 y = distance away from the camera. H maps ground (x, y, 1) -> image pixels (homogeneous).

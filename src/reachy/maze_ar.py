@@ -115,11 +115,11 @@ class MarkerAnchor:
 class MazeARApp:
     WINDOW = "Reachy Maze AR"
 
-    def __init__(self, camera, head=None, config=None):
-        """camera: anything with get_frame(). head: optional, with set_pitch(duration), tilt(direction)
-        and .pitch (the Reachy); without one (a phone) the camera has to be positioned by hand."""
+    def __init__(self, camera, config=None):
+        """camera: an opened Camera. If it has a head (the Reachy) the w / s keys tilt it; otherwise
+        (a phone, a webcam) the camera has to be positioned by hand."""
         self.camera = camera
-        self.head = head
+        self.head = camera.head
         self.cfg = config or MazeARConfig()
         self.blender = OverlayBlender(self.cfg.alpha)
         self.anchor = (MarkerAnchor(self.cfg.cols, self.cfg.rows, self.cfg.cell, self.blender)
@@ -188,32 +188,43 @@ class MazeARApp:
 
     def _handle_key(self, key, raw):
         anchor = self.cfg.anchor
-        if key == ord("n"):                             # new random maze, same size
-            if anchor:
-                self.anchor.new_maze()
-            elif self.layout:
-                self.maze.regenerate()
-        if key == ord("p"):                             # screenshot of the view with the maze overlaid
-            self.shot_pending = True
-        if key == ord("f"):                             # save the raw camera frame for debugging
-            cv2.imwrite("snapshot.png", raw)
-            print("saved snapshot.png")
-        if key == ord("h") and not anchor:              # show the horizon and its margin
-            self.show_horizon = not self.show_horizon
-        if key == ord("c") and not anchor:              # throw away the calibration and click again
-            self.reset_floor()
-        if key in (ord("="), ord("-")) and self.floor is not None:   # = bigger cells, - smaller cells
-            self.cell_in_spheros = float(np.clip(
-                self.cell_in_spheros + (0.25 if key == ord("=") else -0.25), 1.5, 4.0))
-            self.build_floor_maze(raw.shape)
-        if key in (ord("w"), ord("s")) and self.head is None:
-            print("no head to tilt with this camera: move the camera, then press c to recalibrate")
-        elif key in (ord("w"), ord("s")):               # w = tilt up, s = tilt down
-            self.head.tilt(1 if key == ord("s") else -1)
-            print(f"pitch = {self.head.pitch}")
-            if not anchor and self.floor is not None:   # the floor moved in the image: old calibration is wrong
+        match chr(key):
+            case "n":                                   # new random maze, same size
+                if anchor:
+                    self.anchor.new_maze()
+                elif self.layout:
+                    self.maze.regenerate()
+            case "p":                                   # screenshot of the view with the maze overlaid
+                self.shot_pending = True
+            case "f":                                   # save the raw camera frame for debugging
+                cv2.imwrite("snapshot.png", raw)
+                print("saved snapshot.png")
+            case "h" if not anchor:                     # show the horizon and its margin
+                self.show_horizon = not self.show_horizon
+            case "c" if not anchor:                     # throw away the calibration and click again
                 self.reset_floor()
-                print("head moved: click the floor rectangle again")
+            case "=" if self.floor is not None:         # bigger cells
+                self._resize_cells(0.25, raw)
+            case "-" if self.floor is not None:         # smaller cells
+                self._resize_cells(-0.25, raw)
+            case "w":                                   # tilt the head up
+                self._tilt_head(-1)
+            case "s":                                   # tilt the head down
+                self._tilt_head(1)
+
+    def _resize_cells(self, step, raw):
+        self.cell_in_spheros = float(np.clip(self.cell_in_spheros + step, 1.5, 4.0))
+        self.build_floor_maze(raw.shape)
+
+    def _tilt_head(self, direction):
+        if self.head is None:
+            print("no head to tilt with this camera: move the camera, then press c to recalibrate")
+            return
+        self.head.tilt(direction)
+        print(f"pitch = {self.head.pitch}")
+        if not self.cfg.anchor and self.floor is not None:   # the floor moved in the image: old calibration is wrong
+            self.reset_floor()
+            print("head moved: click the floor rectangle again")
 
     # ---------- drawing ----------
     def _draw_scene(self, frame):

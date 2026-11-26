@@ -8,9 +8,11 @@ import numpy as np
 from reachy_mini import ReachyMini
 from reachy_mini.utils import create_head_pose
 
+from camera import Camera, Head
 
-class ReachyRobot:
-    """Context manager around ReachyMini that remembers the head pitch.
+
+class ReachyRobot(Camera, Head):
+    """The Reachy Mini as a Camera (its head camera) and a Head (its tilt). Remembers the head pitch.
 
     Extra keyword arguments (e.g. media_backend="default") go straight to ReachyMini.
     """
@@ -24,13 +26,13 @@ class ReachyRobot:
         self._context = None
         self._mini = None
 
-    def __enter__(self):
+    def open(self):
         self._context = ReachyMini(**self._mini_kwargs)
         self._mini = self._context.__enter__()
-        return self
 
-    def __exit__(self, *exc):
-        return self._context.__exit__(*exc)
+    def close(self):
+        if self._context is not None:
+            self._context.__exit__(None, None, None)
 
     def get_frame(self):
         """Latest camera frame, or None if there isn't one yet."""

@@ -1,10 +1,12 @@
-"""Camera helpers: exposure setup, frame clean-up, sphero detection, and a plain viewer.
+"""Cameras and camera helpers: the Camera / Head base classes, webcam and iPhone cameras, exposure
+setup, frame clean-up, sphero detection, and a plain viewer.
 
 Run this file directly for the plain camera viewer (press q to quit).
 """
 import json
 import subprocess
 import time
+from abc import ABC, abstractmethod
 from pathlib import Path
 
 import cv2
@@ -33,7 +35,49 @@ class CameraExposure:
                   f"{(res.stderr or res.stdout).strip()}")
 
 
-class WebcamSource:
+class Head(ABC):
+    """A camera mount the program can tilt (the Reachy's head). Cameras without one have to be
+    positioned by hand."""
+
+    pitch = 0                           # degrees; positive looks down
+
+    @abstractmethod
+    def set_pitch(self, duration=None):
+        """Point the head at self.pitch (smoothly, blocking, if a duration is given)."""
+
+    @abstractmethod
+    def tilt(self, direction):
+        """Nudge the pitch one step: +1 = down, -1 = up."""
+
+
+class Camera(ABC):
+    """Anything that supplies video frames. Use it as a context manager: the camera is opened on
+    entry and released on exit. A camera that can also move itself (the Reachy) is a Head as well."""
+
+    def __enter__(self):
+        self.open()
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def open(self):
+        """Start the camera. Exits with a message saying what to fix if it cannot start."""
+
+    def close(self):
+        """Release the camera."""
+
+    @abstractmethod
+    def get_frame(self):
+        """Latest BGR frame (a read-only numpy array), or None if there isn't one yet."""
+
+    @property
+    def head(self):
+        """This camera's Head, or None if it has to be positioned by hand (a phone, a webcam)."""
+        return self if isinstance(self, Head) else None
+
+
+class WebcamSource(Camera):
     """Any webcam OpenCV can read, by index.
 
     An iPhone shows up as a webcam index through Continuity Camera (macOS 13+, iOS 16+, same
@@ -44,17 +88,17 @@ class WebcamSource:
         self.source = source
         self._cap = None
 
-    def __enter__(self):
+    def open(self):
         self._cap = cv2.VideoCapture(self.source)
         if not self._cap.isOpened():
             self._cap.release()
             raise SystemExit(f"Could not open camera {self.source!r}. Check the index "
                              f"(try --list-cameras) and that Terminal has camera permission "
                              f"(System Settings > Privacy & Security > Camera).")
-        return self
 
-    def __exit__(self, *exc):
-        self._cap.release()
+    def close(self):
+        if self._cap is not None:
+            self._cap.release()
 
     def get_frame(self):
         """Latest camera frame, or None if there isn't one."""
@@ -74,14 +118,20 @@ class WebcamSource:
         return found
 
 
-class IPhoneCamera:
-    """Finds an iPhone plugged into this Mac with a USB cable, as a Continuity Camera webcam.
+class IPhoneCamera(WebcamSource):
+    """An iPhone plugged into this Mac with a USB cable, as a Continuity Camera webcam.
 
     Like the Reachy, it only counts when it is physically connected: the phone must be listed as a
     USB device AND as a camera. A phone that is only connected wirelessly is rejected. macOS only.
+    Creating one does that check (and exits with what to fix if it fails); `name` and `source` say
+    which camera was picked.
     """
 
     NAME_HINT = "iphone"
+
+    def __init__(self, usb_names=None, camera_names=None):
+        index, self.name = self.find(usb_names, camera_names)
+        super().__init__(index)
 
     @staticmethod
     def _profiler(data_type):
@@ -175,17 +225,17 @@ class SpheroDetector:
 
 
 class CameraViewer:
-    """Plain live view of the Reachy camera, cleaned up by a FrameEnhancer."""
+    """Plain live view of any Camera, cleaned up by a FrameEnhancer."""
 
-    def __init__(self, robot, enhancer=None, window="Reachy Mini"):
-        self.robot = robot
+    def __init__(self, camera, enhancer=None, window="Reachy Mini"):
+        self.camera = camera
         self.enhancer = enhancer or FrameEnhancer()
         self.window = window
 
     def run(self):
         try:
             while True:
-                frame = self.robot.get_frame()
+                frame = self.camera.get_frame()
                 if frame is None:
                     time.sleep(0.01)
                     continue
@@ -199,5 +249,5 @@ class CameraViewer:
 if __name__ == "__main__":
     from robot import ReachyRobot
 
-    with ReachyRobot(media_backend="default") as robot:
-        CameraViewer(robot).run()
+    with ReachyRobot(media_backend="default") as camera:
+        CameraViewer(camera).run()

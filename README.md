@@ -24,9 +24,9 @@ sphero is controlled over Bluetooth LE.
 | `src/reachy/maze_ar.py` | The AR maze app: floor calibration, overlay, keys, settings (`MazeARConfig`) |
 | `src/reachy/floor.py` | Floor geometry: calibration, horizon, fitting and drawing the maze in perspective |
 | `src/reachy/maze.py` | Random maze generation |
-| `src/reachy/camera.py` | Camera sources (iPhone, webcam, Reachy exposure helper) |
-| `src/reachy/robot.py` | The Reachy wrapper (head pose, frames). Run it directly to tilt the head and raise the antennas |
-| `src/reachy/check_perspective.py` | Check of `floor.py` with a simulated camera: `python src/reachy/check_perspective.py out_dir` |
+| `src/reachy/camera.py` | The `Camera` base class (and `Head`, for a tiltable camera), the webcam and iPhone cameras, the Reachy exposure helper |
+| `src/reachy/robot.py` | The Reachy as a `Camera` and a `Head`. Run it directly to tilt the head and raise the antennas |
+| `src/reachy/test.py` | Unit tests that need no hardware (simulated camera, maze, camera classes): `python src/reachy/test.py` |
 | `src/sphero/` | Sphero BOLT connection and speed diagnostic |
 | `requirements.txt` | Packages for Route A and the Sphero |
 | `requirements-reachy.txt` | `requirements.txt` plus the Reachy software, for Route B |
