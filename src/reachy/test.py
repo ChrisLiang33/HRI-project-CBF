@@ -186,6 +186,12 @@ class CameraTests(unittest.TestCase):
         self.assertEqual((phone.source, phone.name), (1, "Sam's iPhone Camera"))
         self.assertIsNone(phone.head)
 
+    def test_cameras_are_numbered_by_unique_id_like_opencv(self):
+        listed = [{"_name": "FaceTime HD Camera", "spcamera_unique-id": "EAB7A68F-EC2B"},
+                  {"_name": "Sam's iPhone Camera", "spcamera_unique-id": "4D125DD6-B548"}]
+        self.assertEqual(IPhoneCamera.opencv_order(listed),
+                         ["Sam's iPhone Camera", "FaceTime HD Camera"])
+
     def test_iphone_explains_what_to_fix(self):
         with self.assertRaisesRegex(SystemExit, "No iPhone found on USB"):
             IPhoneCamera(usb_names=["Hub"], camera_names=["FaceTime HD Camera"])

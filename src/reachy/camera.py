@@ -159,8 +159,16 @@ class IPhoneCamera(WebcamSource):
 
     @classmethod
     def camera_names(cls):
-        """Camera names in the order macOS lists them."""
-        return cls._names(cls._profiler("SPCameraDataType"))
+        """Camera names in the order OpenCV numbers them."""
+        return cls.opencv_order(cls._profiler("SPCameraDataType"))
+
+    @staticmethod
+    def opencv_order(cameras):
+        """Names from system_profiler's camera entries, sorted by unique ID: OpenCV's macOS backend
+        numbers webcams in that order, not in the order system_profiler lists them (with an iPhone
+        and a FaceTime camera the two orders can disagree, and the laptop camera opens instead)."""
+        cameras = [c for c in cameras if isinstance(c, dict) and "_name" in c]
+        return [c["_name"] for c in sorted(cameras, key=lambda c: c.get("spcamera_unique-id", ""))]
 
     @classmethod
     def find(cls, usb_names=None, camera_names=None):

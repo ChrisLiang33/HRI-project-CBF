@@ -9,7 +9,7 @@ sphero is controlled over Bluetooth LE.
 
 - A camera: an iPhone on a USB cable (Route A), or a Reachy Mini Lite connected over USB (Route B).
   Another phone or a webcam also works (see Route A).
-- A Sphero BOLT (this project's is `SB-C4A8`; change `TOY_NAME` in `src/sphero/bolt.py` for another)
+- A Sphero BOLT (this project's is `SB-C4A8`; pass `--name SB-XXXX` for another, e.g. `python main.py sphero --name SB-69F1`)
 - A computer with Bluetooth LE. Developed on macOS; the iPhone-by-cable camera and `uvc-util` are
   macOS-only (see "macOS notes and fixes").
 - A smooth, hard, light-colored floor or table. **Carpet does not work**: the BOLT will not roll on it
@@ -331,20 +331,34 @@ same Apple ID on both devices, and `--camera iphone` needs the USB cable. See Ro
 
 ## Web UI (replaces the OpenCV window)
 
-A browser page with the live video, the maze overlay, on-screen calibration prompts, a log that
-mirrors the terminal, a maze mini-map, a Reachy head widget and buttons plus the same keys as
-`test.py`. Code in `webui/`; design in `webUISpec.md`.
+A browser page that walks you through setup, step by step, then shows the live video with the maze
+drawn on the floor in perspective. It also has a Sphero panel (connect, battery, test roll), a log
+that mirrors the terminal, a maze mini-map, and buttons plus the same keys as the OpenCV program.
+Code in `webui/`.
 
 ```bash
 source reachy-env/bin/activate
-pip install -r webui/requirements.txt    # once; skip what reachy_mini already installed
+pip install -r requirements.txt -r webui/requirements.txt   # once
 
-python -m webui                          # simulated camera and head, no hardware
-python -m webui --backend reachy         # real robot (./start_daemon.sh must be running)
-# open http://localhost:8765   (options: --port, --k 1.5 for the study cell size, --pitch)
+python -m webui --backend iphone --sphero SB-69F1   # iPhone on a USB cable
+python -m webui --backend webcam --camera 0         # any webcam by index
+python -m webui --backend reachy                    # Reachy Mini (./start_daemon.sh must be running)
+python -m webui                                     # simulated camera, no hardware
+# open http://localhost:8765   (options: --port, --k 1.5 for the study cell size)
 ```
 
-Keys work anywhere on the page: `w`/`s` tilt, `=`/`-` cell size, `n` new maze, `c` recalibrate,
-`p` screenshot (`screenshots/maze_<date>_<time>.png`), `f` raw frame (`snapshot.png`).
-Stop the server with Ctrl+C. Tests: see `tests/README.md` (`pytest -q` and
-`node --test tests/js/*.test.mjs`).
+The page prompts you through four steps:
+
+1. **Aim**: point the camera at the floor so the Sphero and a rectangle of known size are in view.
+2. **Rectangle**: enter the rectangle's size in mm, or pick a preset (600 x 400 poster, US Letter, A4).
+3. **Corners**: click its corners on the video: near-left, near-right, far-right, far-left.
+4. **Check**: put the Sphero in a cell; each should be about 2.5 Spheros wide. Then click **Looks right**.
+
+After that, click the video where the floor ends to keep the maze off a wall. In the Sphero panel,
+type its name (printed on it, e.g. `SB-69F1`; or pass `--sphero`), click **Connect**, then
+**Test roll**. The maze does not drive the Sphero yet.
+
+Keys work anywhere on the page except in text boxes: `=`/`-` cell size, `n` new maze, `c` click
+the corners again, `p` screenshot (`screenshots/maze_<date>_<time>.png`), `f` raw frame
+(`snapshot.png`), and `w`/`s` tilt (Reachy only). Stop the server with Ctrl+C. Tests: see
+`tests/README.md` (`pytest -q tests` and `node --test tests/js/*.test.mjs`).
