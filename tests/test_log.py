@@ -12,11 +12,12 @@ def test_emit_prints_and_delivers(capsys):
     assert got[-1]["type"] == "log" and got[-1]["level"] == "info" and got[-1]["text"] == "pitch = 28"
 
 
-def test_calibration_line_exact(capsys):
+def test_setup_prompts_are_printed(capsys):
     s = AppState((1920, 1080), FakeHeadDriver(), LogBus(), k=2.5)
-    s.handle_click(960, 540)
-    s.handle_click(960, 572)
-    assert "sphero diameter = 64px -> 10x6 maze, cell 160px" in capsys.readouterr().out.splitlines()
+    s.start()
+    s.handle_command("next")
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["pitch = 26", s.aim_prompt(), "Measure the rectangle on the floor and enter its size, then click Next"]
 
 
 def test_history_capped_and_replayed():

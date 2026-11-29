@@ -4,15 +4,18 @@ No Reachy, camera, Bluetooth or network needed.
 
 ```bash
 source reachy-env/bin/activate
-pip install -r webui/requirements.txt   # once
-pytest -q
+pip install -r requirements.txt -r webui/requirements.txt   # once
+pytest -q tests
 node --test tests/js/*.test.mjs
 ```
 
-- `test_maze.py`: sizing (incl. clamping to 3 and 30), k limits, perfect-maze checks, seeds, centering
-- `test_state.py`: calibration state machine and every state command, with `FakeHeadDriver`
-- `test_log.py`: terminal output, subscribers, history cap/replay, exact calibration line
-- `test_server.py`: FastAPI `TestClient` with the fake backend: page, `/ws`, MJPEG, screenshot/save files
+- `test_maze.py`: k limits, perfect-maze checks, entrance/exit, seeds
+- `test_state.py`: the guided setup (aim, rectangle size, corners, check), the perspective maze,
+  floor end, cell size, tilt; with `FakeHeadDriver` and with no head (phone / webcam)
+- `test_sphero.py`: the Sphero panel with a fake BOLT: connect by name, failure, test roll, disconnect
+- `test_log.py`: terminal output, subscribers, history cap/replay, setup prompts
+- `test_server.py`: FastAPI `TestClient` with the fake backend: page, `/ws`, Sphero over `/ws`, MJPEG,
+  screenshot/save files
 - `js/`: pure frontend helpers (coordinate mapping, head pose, maze → line segments); Node's built-in
   runner, no npm packages. `webui/static/package.json` only marks those files as ES modules for Node.
 

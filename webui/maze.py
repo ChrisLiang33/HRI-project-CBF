@@ -1,4 +1,3 @@
-import math
 import random
 from dataclasses import dataclass
 
@@ -15,29 +14,22 @@ def clamp_k(k):
 
 @dataclass
 class Maze:
+    """Walls of a cols x rows grid. Row 0 is the far side of the floor (the top of the picture).
+    h[r][c]: wall along grid line r above cell (r, c); there are rows + 1 lines.
+    v[r][c]: wall along grid line c left of cell (r, c); there are cols + 1 lines.
+    The entrance is a gap in the top-left cell's far wall, the exit in the bottom-right cell's near wall."""
     cols: int
     rows: int
-    cell_px: int
-    origin: tuple
-    h: list = None
-    v: list = None
+    h: list
+    v: list
 
     def to_dict(self):
-        return {"cols": self.cols, "rows": self.rows, "cell_px": self.cell_px,
-                "origin": list(self.origin), "walls": {"h": self.h, "v": self.v}}
+        return {"cols": self.cols, "rows": self.rows, "walls": {"h": self.h, "v": self.v}}
 
 
-def size_maze(frame_w, frame_h, diameter_px, k):
-    cell = max(1, round(k * diameter_px))
-    cols = clamp(math.floor(config.MAZE_FILL * frame_w / cell), config.GRID_MIN, config.GRID_MAX)
-    rows = clamp(math.floor(config.MAZE_FILL * frame_h / cell), config.GRID_MIN, config.GRID_MAX)
-    origin = ((frame_w - cols * cell) // 2, (frame_h - rows * cell) // 2)
-    return Maze(cols, rows, cell, origin)
-
-
-def generate_maze(size, rng=None):
+def generate_maze(cols, rows, rng=None):
+    """A perfect maze (every cell reachable, no loops), carved by a depth-first backtracker."""
     rng = rng or random.Random()
-    cols, rows = size.cols, size.rows
     h = [[True] * cols for _ in range(rows + 1)]
     v = [[True] * (cols + 1) for _ in range(rows)]
     visited = {(0, 0)}
@@ -56,4 +48,6 @@ def generate_maze(size, rng=None):
             v[r][max(c, nc)] = False   # knock out the wall between the two columns
         visited.add((nr, nc))
         stack.append((nr, nc))
-    return Maze(cols, rows, size.cell_px, size.origin, h, v)
+    h[0][0] = False                    # entrance: far-left
+    h[rows][cols - 1] = False          # exit: near-right
+    return Maze(cols, rows, h, v)

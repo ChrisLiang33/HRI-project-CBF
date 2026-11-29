@@ -56,6 +56,13 @@ class SpheroBolt:
         except Exception as e:
             print("couldn't read battery:", repr(e))
 
+    def battery_percentage(self):
+        """Battery level in percent, or None if the sphero didn't answer."""
+        try:
+            return Power.get_battery_percentage(self._droid._SpheroEduAPI__toy)
+        except Exception:
+            return None
+
     def set_led(self, color):
         self._droid.set_main_led(color)
 
