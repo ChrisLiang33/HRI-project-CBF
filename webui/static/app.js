@@ -6,9 +6,14 @@ const KEYS = {
   w: "tilt_up", s: "tilt_down", "=": "cell_bigger", "+": "cell_bigger", "-": "cell_smaller",
   n: "new_maze", c: "recalibrate", p: "screenshot", f: "save_frame",
 };
+const SPHERO_LABELS = {
+  disconnected: "disconnected", connecting: "connecting…", connected: "connected",
+  rolling: "rolling…", error: "couldn't connect",
+};
 const $ = (id) => document.getElementById(id);
 let state = null;
 let socket = null;
+let sizeFilled = false; // fill the size inputs from the server once, then leave them to the user
 
 function connect() {
   socket = new WebSocket(`ws://${location.host}/ws`);
@@ -33,24 +38,87 @@ function send(msg) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
 }
 
-function command(name) {
-  send({ type: "command", name });
+function command(name, args = {}) {
+  send({ type: "command", name, ...args });
   if (name === "tilt_up" || name === "tilt_down") flashArrow(name === "tilt_up");
 }
 
 function render(s) {
   state = s;
-  const phase = s.calibration.phase;
-  const step = { WAIT_CENTER: "Step 1 of 2: ", WAIT_EDGE: "Step 2 of 2: " }[phase] || "";
-  $("banner").textContent = step + s.prompt;
-  $("banner").className = phase === "CALIBRATED" ? "done" : "";
+  document.body.classList.toggle("has-head", s.has_head);
+  $("video-box").style.aspectRatio = `${s.frame.width} / ${s.frame.height}`;
+
+  $("banner").textContent = (s.step <= 4 ? `Step ${s.step} of 4: ` : "") + s.prompt;
+  $("banner").className = s.phase === "DONE" ? "done" : "";
+  renderSetup(s);
+  renderSphero(s.sphero);
+
   drawOverlay($("overlay"), s);
   drawMinimap($("minimap"), s);
   $("minimap-caption").textContent = s.maze
-    ? `${s.maze.cols} × ${s.maze.rows} · cell ${s.maze.cell_px} px · k ${s.k}`
-    : "No maze yet — calibrate first";
+    ? `${s.maze.cols} × ${s.maze.rows} · cells ${(s.maze.cell_mm / 10).toFixed(1)} cm (${s.k} Spheros)`
+    : "No maze yet";
   $("head-shape").style.transform = headTransform({ pitch: s.pitch }).css;
   $("pitch").textContent = `pitch ${s.pitch}° (${s.backend})`;
+}
+
+function renderSetup(s) {
+  document.querySelectorAll("#steps li").forEach((li) => {
+    const n = Number(li.dataset.step);
+    li.className = n < s.step ? "done" : n === s.step ? "current" : "";
+  });
+  document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.phase !== s.phase; });
+
+  $("aim-text").textContent = s.has_head
+    ? "Tilt the head until the floor, the Sphero and your rectangle are all in view."
+    : "Point the camera at the floor so the Sphero and your rectangle are both in view.";
+
+  if (!sizeFilled || s.phase !== "SIZE") {
+    $("rect-w").value = s.rect_mm[0];
+    $("rect-d").value = s.rect_mm[1];
+    sizeFilled = s.phase === "SIZE";
+  }
+  if (!$("presets").children.length) {
+    for (const [name, [w, d]] of Object.entries(s.rect_presets)) {
+      const b = document.createElement("button");
+      b.textContent = name;
+      b.onclick = () => { $("rect-w").value = w; $("rect-d").value = d; };
+      $("presets").append(b);
+    }
+  }
+
+  $("corner-list").replaceChildren(...s.corner_names.map((name, i) => {
+    const li = document.createElement("li");
+    li.textContent = name;
+    li.className = i < s.clicks.length ? "done" : i === s.clicks.length ? "current" : "";
+    return li;
+  }));
+
+  const cm = s.maze ? (s.maze.cell_mm / 10).toFixed(1) : null;
+  $("check-text").textContent = s.maze
+    ? `Put the Sphero inside one of the green cells. Each cell should be about ${s.k} Spheros wide (${cm} cm), and the maze should look like it lies flat on the floor.`
+    : "No maze fits on the visible floor. Try smaller cells, or aim the camera lower and click the corners again.";
+  $("accept").disabled = !s.maze;
+  $("done-text").textContent = s.maze
+    ? `Ready: ${s.maze.cols} × ${s.maze.rows} maze, cells ${cm} cm. The entrance is far-left, the exit near-right.`
+    : "No maze fits. Use smaller cells or clear the floor end.";
+  $("clear-end").hidden = !s.floor_end;
+}
+
+function renderSphero(sp) {
+  $("sphero").hidden = !sp;
+  if (!sp) return;
+  $("sphero-status").textContent = SPHERO_LABELS[sp.status] + (sp.battery != null ? ` · ${sp.battery}%` : "");
+  $("sphero-status").className = `pill ${sp.status}`;
+  const linked = sp.status === "connected" || sp.status === "rolling";
+  const busy = sp.status === "connecting" || sp.status === "rolling";
+  if (document.activeElement !== $("sphero-name") && !$("sphero-name").value) $("sphero-name").value = sp.name;
+  $("sphero-name").disabled = linked || busy;
+  $("sphero-connect").hidden = linked;
+  $("sphero-connect").disabled = busy;
+  $("sphero-connected").hidden = !linked;
+  $("sphero-roll-hint").hidden = !linked;
+  document.querySelectorAll("#sphero-connected button").forEach((b) => { b.disabled = busy; });
 }
 
 function addLog(record) {
@@ -75,7 +143,7 @@ function flashArrow(up) {
   arrowTimer = setTimeout(() => { $("arrow").textContent = ""; }, 500);
 }
 
-// Clicks on the video calibrate; convert them from screen to frame pixels first.
+// Clicks on the video: corners while calibrating, the floor's end afterwards.
 $("video-box").onclick = (event) => {
   if (!state) return;
   const r = $("video").getBoundingClientRect();
@@ -91,10 +159,16 @@ new ResizeObserver(() => { if (state) drawOverlay($("overlay"), state); }).obser
 document.querySelectorAll("[data-cmd]").forEach((button) => {
   button.onclick = () => command(button.dataset.cmd);
 });
+$("size-next").onclick = () => command("next", { w: $("rect-w").value, d: $("rect-d").value });
+$("sphero-connect").onclick = () => command("sphero_connect", { toy: $("sphero-name").value });
 
 document.onkeydown = (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return; // leave browser shortcuts alone
-  if (event.target.matches("input, textarea, select")) return;
+  if (event.target.matches("input, textarea, select")) {
+    if (event.key === "Enter" && event.target.id.startsWith("rect-")) $("size-next").click();
+    if (event.key === "Enter" && event.target.id === "sphero-name") $("sphero-connect").click();
+    return;
+  }
   const name = KEYS[event.key.toLowerCase()];
   if (name) {
     event.preventDefault();

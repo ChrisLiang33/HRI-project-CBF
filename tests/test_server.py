@@ -5,7 +5,10 @@ from fastapi.testclient import TestClient
 from webui.backends import make_fake_backends
 from webui.log import LogBus
 from webui.server import create_app
+from webui.sphero import SpheroService
 from webui.state import AppState
+
+from test_sphero import FakeBolt
 
 
 @pytest.fixture
@@ -14,7 +17,18 @@ def setup(tmp_path):
     log = LogBus()
     state = AppState(frames.size(), head, log, seed=3)
     state.start()
-    return TestClient(create_app(state, frames, log, out_dir=tmp_path, fps=200)), state, tmp_path
+    sphero = SpheroService(log, factory=FakeBolt)
+    app = create_app(state, frames, log, sphero=sphero, out_dir=tmp_path, fps=200)
+    client = TestClient(app)
+    client.corners = frames.rect_corners()
+    return client, state, tmp_path
+
+
+def calibrate(ws, client):
+    ws.send_json({"type": "command", "name": "next"})
+    ws.send_json({"type": "command", "name": "next", "w": 600, "d": 400})
+    for x, y in client.corners:
+        ws.send_json({"type": "click", "x": x, "y": y})
 
 
 def wait_for(ws, check):
@@ -41,13 +55,13 @@ def test_ws(setup):
     client, state, _ = setup
     with client.websocket_connect("/ws") as ws:
         first = ws.receive_json()  # state first, then recent log lines
-        assert is_state(first) and first["state"]["calibration"]["phase"] == "WAIT_CENTER"
+        assert is_state(first) and first["state"]["phase"] == "AIM"
+        assert first["state"]["sphero"]["status"] == "disconnected"
         assert ws.receive_json()["text"] == "pitch = 26"
 
-        ws.send_json({"type": "click", "x": 320, "y": 180})
-        assert wait_for(ws, is_state)["state"]["calibration"]["phase"] == "WAIT_EDGE"
-        ws.send_json({"type": "click", "x": 340, "y": 180})
-        assert wait_for(ws, is_state)["state"]["maze"]["walls"]["h"]
+        calibrate(ws, client)
+        msg = wait_for(ws, lambda m: is_state(m) and m["state"]["phase"] == "CHECK")
+        assert msg["state"]["maze"]["segments"]
 
         ws.send_json({"type": "command", "name": "tilt_down"})
         assert wait_for(ws, is_state)["state"]["pitch"] == 28
@@ -65,6 +79,16 @@ def test_ws_bad_messages_are_logged_not_fatal(setup):
         assert wait_for(ws, lambda m: is_state(m) and m["state"]["pitch"] == 28)
 
 
+def test_sphero_over_ws(setup):
+    client, _, _ = setup
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "command", "name": "sphero_connect", "toy": "sb-69f1"})
+        msg = wait_for(ws, lambda m: is_state(m) and m["state"]["sphero"]["status"] == "connected")
+        assert msg["state"]["sphero"] == {"name": "SB-69F1", "status": "connected", "battery": 87}
+        ws.send_json({"type": "command", "name": "sphero_test"})
+        assert wait_for(ws, lambda m: str(m.get("text", "")).startswith("Test roll done"))
+
+
 def test_mjpeg(setup):
     client, _, _ = setup
     r = client.get("/video.mjpg?limit=1")
@@ -77,8 +101,7 @@ def test_mjpeg(setup):
 def test_screenshot_and_save_frame(setup):
     client, _, tmp = setup
     with client.websocket_connect("/ws") as ws:
-        ws.send_json({"type": "click", "x": 320, "y": 180})
-        ws.send_json({"type": "click", "x": 340, "y": 180})
+        calibrate(ws, client)
         ws.send_json({"type": "command", "name": "screenshot"})
         ws.send_json({"type": "command", "name": "save_frame"})
         wait_for(ws, lambda m: m.get("text") == "saved snapshot.png")

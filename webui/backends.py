@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from typing import Protocol
@@ -16,6 +17,8 @@ class FrameSource(Protocol):
 
 
 class HeadDriver(Protocol):
+    """A camera mount the program can tilt (the Reachy's head). Phones and webcams have none:
+    their backends return head=None and the camera is aimed by hand."""
     def set_pitch(self, degrees: float) -> None: ...
     def get_pitch(self) -> float: ...
 
@@ -36,11 +39,22 @@ class FakeHeadDriver:
 
 
 class FakeFrameSource:
+    """A grey floor seen at an angle, with a dark rectangle to calibrate on and a sphero."""
+
+    # corners of the drawn rectangle as fractions of the frame, in calibration click order:
+    # near-left, near-right, far-right, far-left
+    RECT = ((0.344, 0.833), (0.656, 0.833), (0.578, 0.574), (0.422, 0.574))
+
     def __init__(self, width=1920, height=1080, head=None):
         self.w, self.h, self.head = width, height, head
         noise = np.random.default_rng(0).normal(200, 6, (height, width, 1))
         self.table = np.repeat(noise.clip(0, 255).astype(np.uint8), 3, axis=2)
+        cv2.polylines(self.table, [np.int32(self.rect_corners())], True, (60, 60, 60), 3, cv2.LINE_AA)
         self.count = 0
+
+    def rect_corners(self):
+        """The rectangle's corners in frame pixels, in calibration click order."""
+        return [(x * self.w, y * self.h) for x, y in self.RECT]
 
     def size(self):
         return self.w, self.h
@@ -49,7 +63,7 @@ class FakeFrameSource:
         self.count += 1
         frame = self.table.copy()
         shift = int((self.head.get_pitch() - config.PITCH) * 12) if self.head else 0
-        cv2.circle(frame, (self.w // 2, self.h // 2 - shift), 30, (70, 70, 75), -1, cv2.LINE_AA)
+        cv2.circle(frame, (self.w // 2, int(self.h * 0.7) - shift), self.h // 36, (70, 70, 75), -1, cv2.LINE_AA)
         cv2.putText(frame, f"FAKE frame {self.count}", (20, self.h - 24),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (90, 90, 90), 2)
         return frame
@@ -58,6 +72,58 @@ class FakeFrameSource:
 def make_fake_backends(width=1920, height=1080):
     head = FakeHeadDriver(config.PITCH)
     return FakeFrameSource(width, height, head), head
+
+
+# an iPhone (Continuity Camera) or any webcam, through the shared camera classes
+
+class CameraFrameSource:
+    """Reads a src/reachy/camera.py Camera on its own thread and keeps the latest frame, so the
+    video stream, screenshots and several open pages never read the camera at the same time."""
+
+    def __init__(self, camera, first_frame_timeout=5.0):
+        self.camera = camera
+        self.camera.open()
+        self.last = None
+        self._lock = threading.Lock()
+        deadline = time.monotonic() + first_frame_timeout
+        while self.last is None:
+            self._read()
+            if self.last is None:
+                if time.monotonic() > deadline:
+                    self.camera.close()
+                    raise SystemExit("The camera opened but sent no picture. Unlock the phone and keep "
+                                     "the camera uncovered, then try again.")
+                time.sleep(0.05)
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _read(self):
+        frame = self.camera.get_frame()
+        if frame is not None:
+            with self._lock:
+                self.last = frame
+
+    def _loop(self):
+        while True:
+            self._read()
+            time.sleep(0.005)
+
+    def size(self):
+        return self.last.shape[1], self.last.shape[0]
+
+    def get_frame(self):
+        with self._lock:
+            return self.last
+
+
+def make_camera_backends(name):
+    """name: "iphone" (the cable-connected iPhone) or a webcam index like "0". No head."""
+    from camera import IPhoneCamera, WebcamSource   # src/reachy/camera.py
+    if name == "iphone":
+        camera = IPhoneCamera()
+        print(f"Using {camera.name} (camera index {camera.source})", flush=True)
+    else:
+        camera = WebcamSource(int(name))
+    return CameraFrameSource(camera), None
 
 
 # real Reachy Mini

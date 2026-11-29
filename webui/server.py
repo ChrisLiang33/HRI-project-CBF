@@ -14,26 +14,30 @@ from . import config
 STATIC = Path(__file__).parent / "static"
 
 
-def draw_maze(frame, maze):
+def draw_maze(frame, segments):
+    """The maze walls (frame-pixel segments from AppState.wall_segments) drawn on a copy of frame."""
     out = frame.copy()
-    if maze:
-        (ox, oy), s = maze.origin, maze.cell_px
-        width = max(2, s // 40)
-        for r, row in enumerate(maze.h):
-            for c, wall in enumerate(row):
-                if wall:
-                    cv2.line(out, (ox + c * s, oy + r * s), (ox + (c + 1) * s, oy + r * s), (0, 255, 0), width)
-        for r, row in enumerate(maze.v):
-            for c, wall in enumerate(row):
-                if wall:
-                    cv2.line(out, (ox + c * s, oy + r * s), (ox + c * s, oy + (r + 1) * s), (0, 255, 0), width)
+    for x1, y1, x2, y2, t in segments:
+        cv2.line(out, (round(x1), round(y1)), (round(x2), round(y2)), (0, 255, 0), t, cv2.LINE_AA)
     return out
 
 
-def create_app(state, frames, log, out_dir=Path("."), fps=config.STREAM_FPS):
+def create_app(state, frames, log, sphero=None, out_dir=Path("."), fps=config.STREAM_FPS):
     app = FastAPI()
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
-    pages = []  # one queue of outgoing messages per open page
+    pages = []  # (event loop, queue of outgoing messages) per open page
+
+    def snapshot():
+        return state.to_dict() | {"sphero": sphero.to_dict() if sphero else None}
+
+    def broadcast_state():
+        """Send the full state to every page. Safe to call from any thread (the Sphero worker does)."""
+        msg = {"type": "state", "state": snapshot()}
+        for loop, queue in list(pages):
+            loop.call_soon_threadsafe(queue.put_nowait, msg)
+
+    if sphero:
+        sphero.on_change = broadcast_state
 
     def save(path, image):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -43,13 +47,26 @@ def create_app(state, frames, log, out_dir=Path("."), fps=config.STREAM_FPS):
     def handle(msg):
         if msg["type"] == "click":
             state.handle_click(float(msg["x"]), float(msg["y"]))
-        elif msg["name"] == "screenshot":
+            return
+        name = msg["name"]
+        if name == "screenshot":
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            save(out_dir / config.SCREENSHOT_DIR / f"maze_{stamp}.png", draw_maze(frames.get_frame(), state.maze))
-        elif msg["name"] == "save_frame":
+            save(out_dir / config.SCREENSHOT_DIR / f"maze_{stamp}.png", draw_maze(frames.get_frame(), state.segments))
+        elif name == "save_frame":
             save(out_dir / config.SNAPSHOT_PATH, frames.get_frame())
+        elif name.startswith("sphero_"):
+            if sphero is None:
+                log.emit("The Sphero panel is off", "warn")
+            elif name == "sphero_connect":
+                sphero.connect(msg.get("toy"))
+            elif name == "sphero_disconnect":
+                sphero.disconnect()
+            elif name == "sphero_test":
+                sphero.test_roll()
+            else:
+                raise ValueError(f"unknown command {name!r}")
         else:
-            state.handle_command(msg["name"])
+            state.handle_command(name, msg)
 
     @app.get("/")
     def index():
@@ -70,10 +87,15 @@ def create_app(state, frames, log, out_dir=Path("."), fps=config.STREAM_FPS):
     @app.websocket("/ws")
     async def ws(socket: WebSocket):
         await socket.accept()
+        loop = asyncio.get_running_loop()
         queue = asyncio.Queue()
-        queue.put_nowait({"type": "state", "state": state.to_dict()})
-        log.subscribe(queue.put_nowait)  # replays recent history, then live lines
-        pages.append(queue)
+        queue.put_nowait({"type": "state", "state": snapshot()})
+
+        def send_log(record):  # log lines can come from other threads
+            loop.call_soon_threadsafe(queue.put_nowait, record)
+
+        log.subscribe(send_log)  # replays recent history, then live lines
+        pages.append((loop, queue))
 
         async def send_loop():
             while True:
@@ -87,13 +109,12 @@ def create_app(state, frames, log, out_dir=Path("."), fps=config.STREAM_FPS):
                     handle(json.loads(msg))
                 except Exception as exc:
                     log.emit(f"bad message {msg}: {exc}", "error")
-                for page in pages:  # send the full state after every change
-                    page.put_nowait({"type": "state", "state": state.to_dict()})
+                broadcast_state()  # send the full state after every change
         except WebSocketDisconnect:
             pass
         finally:
             sender.cancel()
-            pages.remove(queue)
-            log.unsubscribe(queue.put_nowait)
+            pages.remove((loop, queue))
+            log.unsubscribe(send_log)
 
     return app

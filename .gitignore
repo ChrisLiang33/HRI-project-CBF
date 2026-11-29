@@ -3,7 +3,6 @@
 !*/
 !*.py
 !.gitignore
-!README.md
 !requirements.txt
 !requirements-reachy.txt
 !methodology.tex
@@ -13,7 +12,9 @@
 # Web UI front end, its tests, and spec
 !webui/static/*
 !tests/js/*.mjs
-!webUISpec.md
+
+# No Markdown files in the repo (they stay on disk)
+*.md
 
 # Local-only
 personal_submission/

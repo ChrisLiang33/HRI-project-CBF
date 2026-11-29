@@ -3,6 +3,7 @@
 
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sphero Maze</title>
   <link rel="icon" href="/static/sphero.svg">
   <link rel="stylesheet" href="/static/style.css">
@@ -23,24 +24,108 @@
     </div>
 
     <aside>
-      <section>
+      <section id="setup">
+        <h2>Setup</h2>
+        <ol id="steps">
+          <li data-step="1">Aim</li>
+          <li data-step="2">Rectangle</li>
+          <li data-step="3">Corners</li>
+          <li data-step="4">Check</li>
+        </ol>
+
+        <div class="panel" data-phase="AIM">
+          <p id="aim-text"></p>
+          <ul class="tips">
+            <li>Prop the camera up looking down at the floor at an angle, and keep it still.</li>
+            <li>Lay a rectangle of known size flat on the floor: poster board, tape, or a sheet of paper.</li>
+            <li>Line its edges up square with the camera's view.</li>
+          </ul>
+          <div class="row" id="aim-tilt">
+            <button data-cmd="tilt_up">Tilt up <kbd>W</kbd></button>
+            <button data-cmd="tilt_down">Tilt down <kbd>S</kbd></button>
+          </div>
+          <div class="row end"><button class="primary" data-cmd="next">Next</button></div>
+        </div>
+
+        <div class="panel" data-phase="SIZE">
+          <p>How big is the rectangle on the floor? Bigger is more accurate.</p>
+          <div class="row" id="presets"></div>
+          <div class="row">
+            <label>Left to right <input id="rect-w" type="number" min="100" max="5000" step="any"> mm</label>
+          </div>
+          <div class="row">
+            <label>Away from camera <input id="rect-d" type="number" min="100" max="5000" step="any"> mm</label>
+          </div>
+          <div class="row end">
+            <button data-cmd="back">Back</button>
+            <button class="primary" id="size-next">Next</button>
+          </div>
+        </div>
+
+        <div class="panel" data-phase="CORNERS">
+          <p>Click each corner on the video. "Near" means closest to the camera.</p>
+          <ol id="corner-list"></ol>
+          <div class="row end">
+            <button data-cmd="back">Back</button>
+            <button data-cmd="undo">Undo click</button>
+          </div>
+        </div>
+
+        <div class="panel" data-phase="CHECK">
+          <p id="check-text"></p>
+          <div class="row">
+            <button data-cmd="cell_smaller">Smaller cells <kbd>-</kbd></button>
+            <button data-cmd="cell_bigger">Bigger cells <kbd>=</kbd></button>
+          </div>
+          <p class="hint">Wrong size? Check the rectangle's measurements and click the corners again.</p>
+          <div class="row end">
+            <button data-cmd="recalibrate">Click corners again</button>
+            <button class="primary" data-cmd="accept" id="accept">Looks right</button>
+          </div>
+        </div>
+
+        <div class="panel" data-phase="DONE">
+          <p id="done-text"></p>
+          <p class="hint">Is the maze running up a wall? Click the video where the floor ends.</p>
+          <div class="row end">
+            <button data-cmd="clear_floor_end" id="clear-end">Clear floor end</button>
+            <button data-cmd="start_over">Start over</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="sphero">
+        <h2>Sphero <span id="sphero-status" class="pill">disconnected</span></h2>
+        <p class="hint">Wake it (tap it or take it off the charger) and close the Sphero app on your phone.</p>
+        <div class="row">
+          <label>Name <input id="sphero-name" placeholder="SB-69F1" spellcheck="false" autocomplete="off"></label>
+          <button id="sphero-connect" class="primary">Connect</button>
+        </div>
+        <div class="row" id="sphero-connected">
+          <button data-cmd="sphero_test">Test roll</button>
+          <button data-cmd="sphero_disconnect">Disconnect</button>
+        </div>
+        <p class="hint" id="sphero-roll-hint">Test roll: forward, then back. Give it about half a metre of clear, hard floor.</p>
+      </section>
+
+      <section id="controls">
         <h2>Controls</h2>
         <div id="buttons">
-          <button data-cmd="tilt_up">Tilt up <kbd>W</kbd></button>
-          <button data-cmd="tilt_down">Tilt down <kbd>S</kbd></button>
-          <button data-cmd="cell_bigger">Bigger cells <kbd>=</kbd></button>
-          <button data-cmd="cell_smaller">Smaller cells <kbd>-</kbd></button>
           <button data-cmd="new_maze">New maze <kbd>N</kbd></button>
           <button data-cmd="recalibrate">Recalibrate <kbd>C</kbd></button>
+          <button data-cmd="cell_bigger">Bigger cells <kbd>=</kbd></button>
+          <button data-cmd="cell_smaller">Smaller cells <kbd>-</kbd></button>
           <button data-cmd="screenshot">Screenshot <kbd>P</kbd></button>
           <button data-cmd="save_frame">Save frame <kbd>F</kbd></button>
+          <button data-cmd="tilt_up" class="head-only">Tilt up <kbd>W</kbd></button>
+          <button data-cmd="tilt_down" class="head-only">Tilt down <kbd>S</kbd></button>
         </div>
       </section>
 
       <section>
         <h2>Maze map</h2>
         <canvas id="minimap" width="240" height="140"></canvas>
-        <p id="minimap-caption">No maze yet — calibrate first</p>
+        <p id="minimap-caption">No maze yet</p>
       </section>
 
       <section id="log-box">
@@ -48,7 +133,7 @@
         <ol id="log"></ol>
       </section>
 
-      <section id="head">
+      <section id="head" class="head-only">
         <span id="arrow"></span>
         <svg viewBox="0 0 140 140" width="110" height="110">
           <rect x="50" y="104" width="40" height="26" rx="8" fill="#555" />
