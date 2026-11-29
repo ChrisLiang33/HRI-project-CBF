@@ -13,9 +13,6 @@
 !webui/static/*
 !tests/js/*.mjs
 
-# No Markdown files in the repo (they stay on disk)
-*.md
-
 # Local-only
 personal_submission/
 reachy-env/
