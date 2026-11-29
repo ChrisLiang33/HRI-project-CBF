@@ -328,3 +328,23 @@ Reachy plugged in.
 
 **iPhone not found, or the wrong camera opens.** Continuity Camera needs iOS 16+, macOS 13+ and the
 same Apple ID on both devices, and `--camera iphone` needs the USB cable. See Route A.
+
+## Web UI (replaces the OpenCV window)
+
+A browser page with the live video, the maze overlay, on-screen calibration prompts, a log that
+mirrors the terminal, a maze mini-map, a Reachy head widget and buttons plus the same keys as
+`test.py`. Code in `webui/`; design in `webUISpec.md`.
+
+```bash
+source reachy-env/bin/activate
+pip install -r webui/requirements.txt    # once; skip what reachy_mini already installed
+
+python -m webui                          # simulated camera and head, no hardware
+python -m webui --backend reachy         # real robot (./start_daemon.sh must be running)
+# open http://localhost:8765   (options: --port, --k 1.5 for the study cell size, --pitch)
+```
+
+Keys work anywhere on the page: `w`/`s` tilt, `=`/`-` cell size, `n` new maze, `c` recalibrate,
+`p` screenshot (`screenshots/maze_<date>_<time>.png`), `f` raw frame (`snapshot.png`).
+Stop the server with Ctrl+C. Tests: see `tests/README.md` (`pytest -q` and
+`node --test tests/js/*.test.mjs`).

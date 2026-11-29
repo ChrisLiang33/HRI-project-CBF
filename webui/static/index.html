@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Sphero Maze</title>
+  <link rel="icon" href="/static/sphero.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+  <header>
+    <h1><img src="/static/sphero.svg" alt=""> Sphero Maze</h1>
+    <span id="conn">connecting…</span>
+  </header>
+
+  <div id="banner">Connecting to the server…</div>
+
+  <main>
+    <div id="video-box">
+      <img id="video" src="/video.mjpg" alt="Live camera view">
+      <canvas id="overlay"></canvas>
+    </div>
+
+    <aside>
+      <section>
+        <h2>Controls</h2>
+        <div id="buttons">
+          <button data-cmd="tilt_up">Tilt up <kbd>W</kbd></button>
+          <button data-cmd="tilt_down">Tilt down <kbd>S</kbd></button>
+          <button data-cmd="cell_bigger">Bigger cells <kbd>=</kbd></button>
+          <button data-cmd="cell_smaller">Smaller cells <kbd>-</kbd></button>
+          <button data-cmd="new_maze">New maze <kbd>N</kbd></button>
+          <button data-cmd="recalibrate">Recalibrate <kbd>C</kbd></button>
+          <button data-cmd="screenshot">Screenshot <kbd>P</kbd></button>
+          <button data-cmd="save_frame">Save frame <kbd>F</kbd></button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Maze map</h2>
+        <canvas id="minimap" width="240" height="140"></canvas>
+        <p id="minimap-caption">No maze yet — calibrate first</p>
+      </section>
+
+      <section id="log-box">
+        <h2>Log</h2>
+        <ol id="log"></ol>
+      </section>
+
+      <section id="head">
+        <span id="arrow"></span>
+        <svg viewBox="0 0 140 140" width="110" height="110">
+          <rect x="50" y="104" width="40" height="26" rx="8" fill="#555" />
+          <g id="head-shape">
+            <line x1="56" y1="42" x2="44" y2="12" stroke="#555" stroke-width="3" />
+            <line x1="76" y1="40" x2="86" y2="10" stroke="#555" stroke-width="3" />
+            <rect x="32" y="40" width="74" height="54" rx="24" fill="#ddd" stroke="#555" stroke-width="2" />
+            <circle cx="104" cy="60" r="5" fill="#333" />
+            <circle cx="104" cy="75" r="5" fill="#333" />
+          </g>
+        </svg>
+        <div id="pitch">pitch –</div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+
+</html>

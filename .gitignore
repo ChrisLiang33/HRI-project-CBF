@@ -10,6 +10,11 @@
 !figures/
 !figures/*.jpg
 
+# Web UI front end, its tests, and spec
+!webui/static/*
+!tests/js/*.mjs
+!webUISpec.md
+
 # Local-only
 personal_submission/
 reachy-env/
@@ -17,3 +22,6 @@ reachy-env/
 # third-party clone (jtfrey/uvc-util) and its built binary
 src/reachy/uvc-util/
 __pycache__/
+.DS_Store
+# duplicate copies of webui/
+webui/julias_code*/
