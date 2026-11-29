@@ -1,0 +1,211 @@
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #111;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+h1 img {
+  width: 20px;
+  vertical-align: -3px;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+#conn {
+  font-size: 12px;
+  color: #666;
+}
+
+/* the prompt: yellow while calibrating, green when done, red when disconnected */
+#banner {
+  margin: 8px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #d6c77a;
+  background: #fff8c4;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+#banner.done {
+  background: #e3f6dd;
+  border-color: #9fcf92;
+}
+
+#banner.offline {
+  background: #ffdede;
+  border-color: #e09a9a;
+}
+
+main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px 12px;
+}
+
+/* the overlay canvas sits exactly on top of the video */
+#video-box {
+  flex: 1;
+  align-self: flex-start;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  background: #000;
+  cursor: crosshair;
+}
+
+#video-box img,
+#video-box canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+#video-box img {
+  object-fit: contain;
+}
+
+#video-box canvas {
+  pointer-events: none;
+}
+
+aside {
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+section {
+  border: 1px solid #ccc;
+  padding: 8px 10px;
+}
+
+#buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+button {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+}
+
+kbd {
+  color: #888;
+  font-size: 11px;
+}
+
+#minimap {
+  display: block;
+  margin: 0 auto;
+  border: 1px dashed #ccc;
+}
+
+#minimap-caption {
+  margin: 4px 0 0;
+  text-align: center;
+  color: #666;
+  font-size: 12px;
+}
+
+#log-box {
+  flex: 1;
+  min-height: 80px;
+  display: flex;
+  flex-direction: column;
+}
+
+#log {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 12px ui-monospace, Menlo, monospace;
+}
+
+#log time {
+  color: #999;
+  margin-right: 8px;
+}
+
+#log .prompt {
+  font-weight: bold;
+}
+
+#log .warn {
+  color: #c05600;
+}
+
+#log .error {
+  color: #c62828;
+}
+
+#head {
+  position: relative;
+  text-align: center;
+}
+
+#head-shape {
+  transform-box: view-box;
+  transform-origin: 70px 98px;
+  transition: transform 200ms;
+}
+
+#pitch {
+  font-weight: bold;
+}
+
+#arrow {
+  position: absolute;
+  top: 8px;
+  left: 60%;
+  font-size: 18px;
+}
+
+#arrow.limit {
+  color: #c62828;
+}
+
+@media (max-width: 900px) {
+  body {
+    height: auto;
+  }
+
+  main {
+    flex-direction: column;
+  }
+
+  aside {
+    width: auto;
+  }
+
+  #log-box {
+    min-height: 200px;
+  }
+}

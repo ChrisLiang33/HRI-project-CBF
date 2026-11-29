@@ -1,0 +1,25 @@
+# head
+PITCH = 26
+PITCH_STEP = 2
+PITCH_LIMIT = 35
+HEAD_X_MM = -3
+
+# maze sizing
+CELL_IN_SPHEROS = 2.5
+STUDY_CELL_IN_SPHEROS = 1.5
+K_MIN = 1.5
+K_MAX = 4.0
+K_STEP = 0.25
+MAZE_FILL = 0.9
+GRID_MIN = 3
+GRID_MAX = 30
+MIN_RADIUS_PX = 3
+
+# I/O
+DEFAULT_PORT = 8765
+DAEMON_STATUS_URL = "http://localhost:8000/api/daemon/status"
+SCREENSHOT_DIR = "screenshots"
+SNAPSHOT_PATH = "snapshot.png"
+STREAM_FPS = 20
+JPEG_QUALITY = 80
+LOG_HISTORY = 200

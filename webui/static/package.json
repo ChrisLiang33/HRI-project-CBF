@@ -1,0 +1,4 @@
+{
+  "//": "Lets Node load these browser ES modules in tests (node --test). No dependencies.",
+  "type": "module"
+}
